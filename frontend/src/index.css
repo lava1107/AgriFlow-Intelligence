@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #FFFDF8;
+    color: #25332B;
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Poppins", system-ui, sans-serif;
+  }
+}
+
+.agri-card {
+  @apply bg-white rounded-2xl border border-[#E5ECE6] shadow-card;
+}
+
+.agri-input {
+  @apply w-full rounded-xl border border-[#D4E0D7] bg-[#FFFDF8] px-3.5 py-2 text-sm text-[#25332B] placeholder:text-[#8E9B93] focus:border-[#2E7D4F] focus:outline-none focus:ring-2 focus:ring-[#2E7D4F]/15;
+}
+
+.agri-btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#2E7D4F] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#174D35] disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.agri-btn-secondary {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#D4E0D7] bg-white px-4 py-2 text-sm font-medium text-[#25332B] transition hover:bg-[#E8F3E9];
+}
+
+.agri-btn-warning {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#F29A38] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#D98222] disabled:cursor-not-allowed disabled:opacity-50;
+}

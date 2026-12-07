@@ -1,0 +1,15 @@
+crop_name,month,area_acres,rainfall_mm,temp_c,yield_kg
+Tomatoes,1,2.5,18,26,1120
+Tomatoes,3,2.5,12,30,980
+Tomatoes,7,2.5,85,29,1050
+Tomatoes,10,2.5,140,27,1240
+Tomatoes,12,2.5,65,25,1190
+Onions,2,4.0,15,28,2200
+Onions,6,4.0,60,31,1950
+Onions,9,4.0,110,28,2350
+Onions,12,4.0,45,26,2410
+Bananas,4,5.5,40,32,2950
+Bananas,8,5.5,120,29,3180
+Bananas,11,5.5,160,27,3250
+Turmeric,1,6.0,15,25,3900
+Turmeric,11,6.0,140,26,4120
