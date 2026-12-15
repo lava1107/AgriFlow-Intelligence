@@ -1,11 +1,11 @@
-"""Smart Storage Management router."""
+"""Smart Storage Management router with RBAC."""
 
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.database.connection import get_db
 from app.intelligence.storage_engine import recommend_storage_for_inventory
-from app.models.entities import ProduceInventory, StorageAllocation, StorageFacility
+from app.models.entities import ProduceInventory, StorageAllocation, StorageFacility, User
 from app.schemas.schemas import (
     StorageAssignRequest,
     StorageCapacityUpdate,
@@ -13,6 +13,7 @@ from app.schemas.schemas import (
     StorageFacilityOut,
 )
 from app.services.activity_service import log_activity
+from app.utils.auth_utils import require_roles
 
 router = APIRouter(prefix="/api/storage", tags=["Smart Storage"])
 
@@ -40,13 +41,20 @@ def _to_storage_out(f: StorageFacility) -> StorageFacilityOut:
 
 
 @router.get("/facilities", response_model=List[StorageFacilityOut])
-def list_facilities(db: Session = Depends(get_db)):
+def list_facilities(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     rows = db.query(StorageFacility).order_by(StorageFacility.id.asc()).all()
     return [_to_storage_out(f) for f in rows]
 
 
 @router.post("/facilities", response_model=StorageFacilityOut, status_code=status.HTTP_201_CREATED)
-def create_facility(payload: StorageFacilityCreate, db: Session = Depends(get_db)):
+def create_facility(
+    payload: StorageFacilityCreate,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     if payload.occupied_capacity_kg > payload.total_capacity_kg:
         raise HTTPException(status_code=400, detail="Occupied capacity cannot exceed total capacity.")
     count = db.query(StorageFacility).count() + 201
@@ -60,7 +68,7 @@ def create_facility(payload: StorageFacilityCreate, db: Session = Depends(get_db
     db.refresh(fac)
     log_activity(
         db,
-        actor="Storage Admin",
+        actor=admin.full_name,
         module="Smart Storage",
         action="Facility Registered",
         details=f"Registered {fac.name} ({fac.storage_type}, {fac.total_capacity_kg:,.0f} kg) in {fac.location}.",
@@ -70,7 +78,12 @@ def create_facility(payload: StorageFacilityCreate, db: Session = Depends(get_db
 
 
 @router.patch("/facilities/{facility_id}/capacity", response_model=StorageFacilityOut)
-def update_facility_capacity(facility_id: int, payload: StorageCapacityUpdate, db: Session = Depends(get_db)):
+def update_facility_capacity(
+    facility_id: int,
+    payload: StorageCapacityUpdate,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     fac = db.query(StorageFacility).filter(StorageFacility.id == facility_id).first()
     if not fac:
         raise HTTPException(status_code=404, detail="Storage facility not found.")
@@ -83,7 +96,7 @@ def update_facility_capacity(facility_id: int, payload: StorageCapacityUpdate, d
     db.refresh(fac)
     log_activity(
         db,
-        actor="Storage Admin",
+        actor=admin.full_name,
         module="Smart Storage",
         action="Capacity Updated",
         details=f"{fac.name} occupied capacity updated to {fac.occupied_capacity_kg:,.0f}/{fac.total_capacity_kg:,.0f} kg.",
@@ -93,7 +106,10 @@ def update_facility_capacity(facility_id: int, payload: StorageCapacityUpdate, d
 
 
 @router.get("/allocations")
-def list_allocations(db: Session = Depends(get_db)):
+def list_allocations(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     rows = db.query(StorageAllocation).order_by(StorageAllocation.created_at.desc()).all()
     return [
         {
@@ -116,7 +132,11 @@ def list_allocations(db: Session = Depends(get_db)):
 
 
 @router.post("/assign")
-def assign_produce_to_storage(payload: StorageAssignRequest, db: Session = Depends(get_db)):
+def assign_produce_to_storage(
+    payload: StorageAssignRequest,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     fac = db.query(StorageFacility).filter(StorageFacility.id == payload.facility_id).first()
     inv = db.query(ProduceInventory).filter(ProduceInventory.id == payload.inventory_id).first()
     if not fac or not inv:
@@ -155,7 +175,7 @@ def assign_produce_to_storage(payload: StorageAssignRequest, db: Session = Depen
 
     log_activity(
         db,
-        actor="Storage Manager",
+        actor=admin.full_name,
         module="Smart Storage",
         action="Produce Stored",
         details=f"Allocated {payload.allocated_qty_kg:,.0f} kg {inv.crop_name} ({inv.lot_code}) to {fac.name}.",
@@ -165,10 +185,16 @@ def assign_produce_to_storage(payload: StorageAssignRequest, db: Session = Depen
 
 
 @router.get("/recommend/{inventory_id}")
-def recommend_storage(inventory_id: int, db: Session = Depends(get_db)):
+def recommend_storage(
+    inventory_id: int,
+    current_user: User = Depends(require_roles("admin", "farmer")),
+    db: Session = Depends(get_db),
+):
     inv = db.query(ProduceInventory).filter(ProduceInventory.id == inventory_id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Produce lot not found.")
+    if current_user.role == "farmer" and inv.farmer_id != current_user.farmer_id:
+        raise HTTPException(status_code=403, detail="You can only view storage recommendations for your own produce.")
     return {
         "inventory": {
             "id": inv.id,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
   AlertOctagon,
@@ -55,6 +55,7 @@ export default function JudgeDemoPage() {
 
   const location = useLocation();
   const { showToast } = useToast();
+  const initNonceRef = useRef(null);
 
   const initOrResetDemo = useCallback(async (preloaded = null) => {
     setLoading(!preloaded);
@@ -76,12 +77,15 @@ export default function JudgeDemoPage() {
   }, []);
 
   useEffect(() => {
+    const nonce = location.state?.demoNonce || "initial";
+    if (initNonceRef.current === nonce) return;
+    initNonceRef.current = nonce;
     if (location.state?.demoState) {
       initOrResetDemo(location.state.demoState);
     } else {
       initOrResetDemo(null);
     }
-  }, [location.state?.demoNonce, initOrResetDemo]);
+  }, [location.state?.demoNonce, location.state?.demoState, initOrResetDemo]);
 
   const handleApprove = async (status) => {
     if (!demoData?.recommendation?.id) return;

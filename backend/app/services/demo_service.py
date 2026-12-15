@@ -1,6 +1,7 @@
 """End-to-End 1,000 kg Tomato Demonstration Scenario Service (Madurai - Farmer Ravi)."""
 
 from datetime import date, timedelta
+import threading
 from typing import Any, Dict
 from sqlalchemy.orm import Session
 from app.intelligence.decision_engine import (
@@ -28,8 +29,17 @@ from app.models.entities import (
 from app.services.activity_service import log_activity
 
 
+_demo_reset_lock = threading.Lock()
+
+
 def reset_and_run_tomato_demo(db: Session) -> Dict[str, Any]:
     """Safely initialize or reset the 1,000 kg Madurai Tomato scenario without duplicating records."""
+    with _demo_reset_lock:
+        db.expire_all()
+        return _reset_and_run_tomato_demo_impl(db)
+
+
+def _reset_and_run_tomato_demo_impl(db: Session) -> Dict[str, Any]:
     # 1. Ensure Farmer Ravi from Madurai exists
     ravi = db.query(Farmer).filter(Farmer.farmer_code == "FRM-1001").first()
     if not ravi:

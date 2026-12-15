@@ -29,7 +29,16 @@ class UserOut(ORMModel):
     full_name: str
     email: str
     role: str
+    farmer_id: Optional[int] = None
+    buyer_id: Optional[int] = None
     is_active: bool
+
+
+class UserAdminUpdate(BaseModel):
+    role: Optional[str] = Field(None, pattern="^(admin|farmer|buyer)$")
+    is_active: Optional[bool] = None
+    farmer_id: Optional[int] = None
+    buyer_id: Optional[int] = None
 
 
 class TokenResponse(BaseModel):

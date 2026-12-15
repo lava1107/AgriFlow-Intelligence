@@ -14,26 +14,29 @@ import {
   Menu,
   X,
   Play,
-  LogIn,
   LogOut,
   Leaf,
+  UserCheck,
+  ShieldCheck,
 } from "lucide-react";
 import { api, extractErrorMessage } from "../services/api";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 
-const NAV_ITEMS = [
-  { to: "/", label: "Executive Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/judge-demo", label: "Judge Demo Mode", icon: Play, highlight: true },
-  { to: "/decision-center", label: "AI Decision Center", icon: BrainCircuit },
-  { to: "/farmers", label: "Farmers", icon: Users },
-  { to: "/harvest-intelligence", label: "Harvest Intelligence", icon: Sprout },
-  { to: "/quality-spoilage", label: "Quality & Spoilage", icon: ShieldAlert },
-  { to: "/market-matching", label: "Market Matching", icon: Handshake },
-  { to: "/logistics", label: "Adaptive Logistics", icon: Truck },
-  { to: "/storage", label: "Smart Storage", icon: Warehouse },
-  { to: "/buyers", label: "Buyers & Demand", icon: Store },
-  { to: "/activity-logs", label: "Activity Logs", icon: History },
+const ALL_NAV_ITEMS = [
+  { to: "/", label: "Dashboard", adminLabel: "Executive Dashboard", farmerLabel: "Farmer Dashboard", buyerLabel: "Buyer Dashboard", icon: LayoutDashboard, end: true, roles: ["admin", "farmer", "buyer"] },
+  { to: "/judge-demo", label: "Judge Demo Mode", icon: Play, highlight: true, roles: ["admin"] },
+  { to: "/decision-center", label: "AI Decision Center", icon: BrainCircuit, roles: ["admin"] },
+  { to: "/my-profile", label: "My Profile & Produce", icon: UserCheck, roles: ["farmer"] },
+  { to: "/farmers", label: "Farmers", icon: Users, roles: ["admin"] },
+  { to: "/harvest-intelligence", label: "Harvest Intelligence", farmerLabel: "My Harvests", icon: Sprout, roles: ["admin", "farmer"] },
+  { to: "/quality-spoilage", label: "Quality & Spoilage", farmerLabel: "My Spoilage Risk", icon: ShieldAlert, roles: ["admin", "farmer"] },
+  { to: "/market-matching", label: "Market Matching", buyerLabel: "Available Produce & Matches", farmerLabel: "My Buyer Offers", icon: Handshake, roles: ["admin", "farmer", "buyer"] },
+  { to: "/logistics", label: "Adaptive Logistics", farmerLabel: "My Deliveries", buyerLabel: "Delivery Tracking", icon: Truck, roles: ["admin", "farmer", "buyer"] },
+  { to: "/storage", label: "Smart Storage", icon: Warehouse, roles: ["admin"] },
+  { to: "/buyers", label: "Buyers & Demand", buyerLabel: "My Procurement Requests", icon: Store, roles: ["admin", "buyer"] },
+  { to: "/activity-logs", label: "Activity Logs", icon: History, roles: ["admin"] },
+  { to: "/users", label: "Users & Roles", icon: ShieldCheck, roles: ["admin"] },
 ];
 
 export default function DashboardLayout() {
@@ -97,8 +100,16 @@ export default function DashboardLayout() {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {NAV_ITEMS.map((item) => {
+          {ALL_NAV_ITEMS.filter((item) => item.roles.includes(user?.role)).map((item) => {
             const Icon = item.icon;
+            const itemLabel =
+              user?.role === "admin"
+                ? item.adminLabel || item.label
+                : user?.role === "farmer"
+                ? item.farmerLabel || item.label
+                : user?.role === "buyer"
+                ? item.buyerLabel || item.label
+                : item.label;
             return (
               <NavLink
                 key={item.to}
@@ -116,7 +127,7 @@ export default function DashboardLayout() {
                 }
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
+                <span>{itemLabel}</span>
               </NavLink>
             );
           })}
@@ -155,40 +166,40 @@ export default function DashboardLayout() {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              onClick={handleRunDemo}
-              disabled={runningDemo}
-              className="agri-btn-warning text-xs sm:text-sm"
-            >
-              <Play className="h-4 w-4" />
-              {runningDemo ? "Starting Demo..." : "Start Judge Demo"}
-            </button>
+            {user?.role === "admin" && (
+              <button
+                onClick={handleRunDemo}
+                disabled={runningDemo}
+                className="agri-btn-warning text-xs sm:text-sm"
+              >
+                <Play className="h-4 w-4" />
+                {runningDemo ? "Starting Demo..." : "Start Judge Demo"}
+              </button>
+            )}
 
-            <div className="hidden items-center gap-2 rounded-xl border border-[#E5ECE6] bg-white px-3 py-1.5 sm:flex">
-              <div className="text-right">
-                <p className="text-xs font-semibold text-[#25332B]">{user?.full_name || "Judge View"}</p>
-                <p className="text-[10px] uppercase tracking-wider text-[#2E7D4F]">{user?.role || "admin"}</p>
+            <div className="flex items-center gap-2.5 rounded-xl border border-[#E5ECE6] bg-white px-3 py-1.5">
+              <div className="hidden text-right sm:block">
+                <p className="text-xs font-semibold text-[#25332B]">{user?.full_name}</p>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-[#2E7D4F]">
+                  {user?.role} • @{user?.username}
+                </p>
               </div>
-              {localStorage.getItem("agriflow_token") ? (
-                <button
-                  onClick={() => {
-                    signOut();
-                    showToast("Signed out to Guest Judge View.", "info");
-                  }}
-                  title="Sign out"
-                  className="rounded-lg p-1.5 text-[#66736B] hover:bg-[#FCE8DC] hover:text-[#A83226]"
-                >
-                  <LogOut className="h-4 w-4" />
-                </button>
-              ) : (
-                <button
-                  onClick={() => navigate("/login")}
-                  title="Sign in"
-                  className="rounded-lg p-1.5 text-[#2E7D4F] hover:bg-[#E8F3E9]"
-                >
-                  <LogIn className="h-4 w-4" />
-                </button>
-              )}
+              <span className="rounded-md bg-[#E8F3E9] px-2 py-0.5 text-[10px] font-bold uppercase text-[#174D35] sm:hidden">
+                {user?.role}
+              </span>
+              <button
+                onClick={() => {
+                  signOut();
+                  showToast("Signed out safely.", "info");
+                  navigate("/login", { replace: true });
+                }}
+                title="Sign out"
+                aria-label="Sign out"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[#66736B] transition hover:bg-[#FCE8DC] hover:text-[#A83226]"
+              >
+                <LogOut className="h-4 w-4" />
+                <span className="hidden md:inline">Logout</span>
+              </button>
             </div>
           </div>
         </header>

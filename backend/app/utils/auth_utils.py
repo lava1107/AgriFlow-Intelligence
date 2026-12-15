@@ -4,7 +4,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Callable, Optional
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -42,6 +42,8 @@ def create_access_token(user: User, expires_minutes: Optional[int] = None) -> st
         "sub": str(user.id),
         "username": user.username,
         "role": user.role,
+        "farmer_id": user.farmer_id,
+        "buyer_id": user.buyer_id,
         "exp": expire,
     }
     return jwt.encode(payload, settings.secret_key, algorithm="HS256")
@@ -65,6 +67,20 @@ def get_current_user(user: Optional[User] = Depends(get_current_user_optional)) 
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Please sign in with a demo or registered account.",
+            detail="Authentication required. Please sign in with a valid account.",
         )
     return user
+
+
+def require_roles(*allowed_roles: str) -> Callable:
+    """FastAPI dependency enforcing role-based access control."""
+
+    def _checker(current_user: User = Depends(get_current_user)) -> User:
+        if current_user.role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Access denied for role '{current_user.role}'. Required role: {', '.join(allowed_roles)}.",
+            )
+        return current_user
+
+    return _checker

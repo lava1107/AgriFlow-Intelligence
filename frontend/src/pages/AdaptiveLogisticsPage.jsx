@@ -5,10 +5,13 @@ import Modal from "../components/Modal";
 import StatusBadge from "../components/StatusBadge";
 import { ErrorBanner, LoadingState } from "../components/FeedbackStates";
 import { api, extractErrorMessage } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { formatCurrency, formatNumber } from "../utils/formatters";
 
 export default function AdaptiveLogisticsPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [vehicles, setVehicles] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [inventory, setInventory] = useState([]);
@@ -40,6 +43,11 @@ export default function AdaptiveLogisticsPage() {
     setLoading(true);
     setError("");
     try {
+      if (!isAdmin) {
+        const aRes = await api.getDeliveryAssignments();
+        setAssignments(aRes);
+        return;
+      }
       const [vRes, aRes, iRes] = await Promise.all([
         api.getVehicles(),
         api.getDeliveryAssignments(),
@@ -56,7 +64,7 @@ export default function AdaptiveLogisticsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     loadData();
@@ -167,49 +175,59 @@ export default function AdaptiveLogisticsPage() {
     { key: "estimated_cost", label: "Est. Cost", render: (r) => formatCurrency(r.estimated_cost) },
     { key: "priority", label: "Priority", render: (r) => <StatusBadge status={r.priority} /> },
     { key: "status", label: "Status", render: (r) => <StatusBadge status={r.status} /> },
-    {
-      key: "actions",
-      label: "Actions",
-      render: (r) => (
-        <div className="flex flex-wrap gap-1.5">
-          {r.status !== "completed" && (
-            <>
-              <button
-                onClick={() => handleSimulateDisruption(r.id)}
-                className="rounded-lg bg-[#FCE8DC] px-2.5 py-1 text-xs font-semibold text-[#A83226] hover:bg-[#f6d0bc]"
-              >
-                Simulate Breakdown
-              </button>
-              <button
-                onClick={() => handleComplete(r.id)}
-                className="rounded-lg bg-[#E8F3E9] px-2.5 py-1 text-xs font-semibold text-[#174D35] hover:bg-[#d2e9d5]"
-              >
-                <CheckCircle className="inline h-3.5 w-3.5 mr-1" /> Complete
-              </button>
-            </>
-          )}
-        </div>
-      ),
-    },
+    ...(isAdmin
+      ? [
+          {
+            key: "actions",
+            label: "Actions",
+            render: (r) => (
+              <div className="flex flex-wrap gap-1.5">
+                {r.status !== "completed" && (
+                  <>
+                    <button
+                      onClick={() => handleSimulateDisruption(r.id)}
+                      className="rounded-lg bg-[#FCE8DC] px-2.5 py-1 text-xs font-semibold text-[#A83226] hover:bg-[#f6d0bc]"
+                    >
+                      Simulate Breakdown
+                    </button>
+                    <button
+                      onClick={() => handleComplete(r.id)}
+                      className="rounded-lg bg-[#E8F3E9] px-2.5 py-1 text-xs font-semibold text-[#174D35] hover:bg-[#d2e9d5]"
+                    >
+                      <CheckCircle className="inline h-3.5 w-3.5 mr-1" /> Complete
+                    </button>
+                  </>
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-heading text-2xl font-bold text-[#174D35]">Adaptive Logistics Engine</h2>
+          <h2 className="font-heading text-2xl font-bold text-[#174D35]">
+            {isAdmin ? "Adaptive Logistics Engine" : "My Delivery Tracking"}
+          </h2>
           <p className="text-sm text-[#66736B]">
-            NetworkX shortest-path routing over simulated South India corridors with instant disruption recovery.
+            {isAdmin
+              ? "NetworkX shortest-path routing over simulated South India corridors with instant disruption recovery."
+              : "Live status, assigned vehicles, routes, and estimated logistics costs for your deliveries."}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5">
-          <button onClick={() => setPlanModal(true)} className="agri-btn-primary">
-            <Navigation className="h-4 w-4" /> Plan & Assign Delivery
-          </button>
-          <button onClick={() => setVehicleModal(true)} className="agri-btn-secondary">
-            <Plus className="h-4 w-4" /> Register Vehicle
-          </button>
-        </div>
+        {isAdmin && (
+          <div className="flex flex-wrap gap-2.5">
+            <button onClick={() => setPlanModal(true)} className="agri-btn-primary">
+              <Navigation className="h-4 w-4" /> Plan & Assign Delivery
+            </button>
+            <button onClick={() => setVehicleModal(true)} className="agri-btn-secondary">
+              <Plus className="h-4 w-4" /> Register Vehicle
+            </button>
+          </div>
+        )}
       </div>
 
       {disruptionReport && (
@@ -244,17 +262,19 @@ export default function AdaptiveLogisticsPage() {
             />
           </div>
 
-          <div>
-            <h3 className="mb-3 flex items-center gap-2 font-heading text-base font-semibold text-[#174D35]">
-              <Truck className="h-4 w-4" /> Transport Fleet Directory
-            </h3>
-            <DataTable
-              columns={vehicleCols}
-              rows={vehicles}
-              searchableFields={["vehicle_code", "vehicle_number", "vehicle_type", "current_location"]}
-              searchPlaceholder="Search vehicles by hub or type..."
-            />
-          </div>
+          {isAdmin && (
+            <div>
+              <h3 className="mb-3 flex items-center gap-2 font-heading text-base font-semibold text-[#174D35]">
+                <Truck className="h-4 w-4" /> Transport Fleet Directory
+              </h3>
+              <DataTable
+                columns={vehicleCols}
+                rows={vehicles}
+                searchableFields={["vehicle_code", "vehicle_number", "vehicle_type", "current_location"]}
+                searchPlaceholder="Search vehicles by hub or type..."
+              />
+            </div>
+          )}
         </>
       )}
 

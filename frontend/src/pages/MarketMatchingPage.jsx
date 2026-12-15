@@ -4,10 +4,13 @@ import Modal from "../components/Modal";
 import StatusBadge from "../components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState } from "../components/FeedbackStates";
 import { api, extractErrorMessage } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { formatCurrency, formatNumber } from "../utils/formatters";
 
 export default function MarketMatchingPage() {
+  const { user } = useAuth();
+  const isBuyer = user?.role === "buyer";
   const [inventory, setInventory] = useState([]);
   const [farmers, setFarmers] = useState([]);
   const [selectedLotId, setSelectedLotId] = useState(null);
@@ -34,23 +37,47 @@ export default function MarketMatchingPage() {
 
   const { showToast } = useToast();
 
-  const loadMatches = useCallback(async (lotId, refresh = true) => {
-    if (!lotId) return;
-    setMatchingLoading(true);
-    try {
-      const res = await api.getMatchesForInventory(lotId, refresh);
-      setMatches(res);
-    } catch (err) {
-      showToast(extractErrorMessage(err), "error");
-    } finally {
-      setMatchingLoading(false);
-    }
-  }, [showToast]);
+  const loadMatches = useCallback(
+    async (lotId, refresh = true) => {
+      if (isBuyer) {
+        setMatchingLoading(true);
+        try {
+          const res = await api.getMyBuyerMatches();
+          setMatches(res);
+        } catch (err) {
+          showToast(extractErrorMessage(err), "error");
+        } finally {
+          setMatchingLoading(false);
+        }
+        return;
+      }
+      if (!lotId) return;
+      setMatchingLoading(true);
+      try {
+        const res = await api.getMatchesForInventory(lotId, refresh);
+        setMatches(res);
+      } catch (err) {
+        showToast(extractErrorMessage(err), "error");
+      } finally {
+        setMatchingLoading(false);
+      }
+    },
+    [isBuyer, showToast]
+  );
 
   const loadInitial = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
+      if (isBuyer) {
+        const [invRes, buyerMatchesRes] = await Promise.all([
+          api.getInventory(),
+          api.getMyBuyerMatches(),
+        ]);
+        setInventory(invRes);
+        setMatches(buyerMatchesRes);
+        return;
+      }
       const [invRes, farmerRes] = await Promise.all([api.getInventory(), api.getFarmers()]);
       setInventory(invRes);
       setFarmers(farmerRes);
@@ -67,7 +94,7 @@ export default function MarketMatchingPage() {
     } finally {
       setLoading(false);
     }
-  }, [loadMatches]);
+  }, [isBuyer, loadMatches]);
 
   useEffect(() => {
     loadInitial();
@@ -115,58 +142,96 @@ export default function MarketMatchingPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="font-heading text-2xl font-bold text-[#174D35]">Intelligent Market Matching Engine</h2>
+          <h2 className="font-heading text-2xl font-bold text-[#174D35]">
+            {isBuyer ? "Available Produce & My Buyer Matches" : "Intelligent Market Matching Engine"}
+          </h2>
           <p className="text-sm text-[#66736B]">
-            Ranks buyer offers using Net Return = (Offered Price × Qty) − Simulated Transport Cost − Handling Costs, urgency, and quality.
+            {isBuyer
+              ? "Inspect available farmer produce across regional hubs and review your matched offers with estimated logistics costs."
+              : "Ranks buyer offers using Net Return = (Offered Price × Qty) − Simulated Transport Cost − Handling Costs, urgency, and quality."}
           </p>
         </div>
-        <button onClick={() => setModalOpen(true)} className="agri-btn-primary">
-          <Plus className="h-4 w-4" /> Register Available Produce
-        </button>
+        {!isBuyer && (
+          <button onClick={() => setModalOpen(true)} className="agri-btn-primary">
+            <Plus className="h-4 w-4" /> Register Available Produce
+          </button>
+        )}
       </div>
 
-      {/* Lot Selector */}
-      <div className="agri-card p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex-1 min-w-[260px]">
-            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#66736B]">
-              Select Produce Lot to Match
-            </label>
-            <select
-              className="agri-input max-w-xl"
-              value={selectedLotId || ""}
-              onChange={(e) => {
-                const id = Number(e.target.value);
-                setSelectedLotId(id);
-                loadMatches(id, true);
-              }}
-            >
-              {inventory.map((lot) => (
-                <option key={lot.id} value={lot.id}>
-                  {lot.lot_code} — {lot.crop_name} ({formatNumber(lot.available_qty_kg)} kg, {lot.quality_grade}) • {lot.farmer_name} ({lot.location})
-                </option>
-              ))}
-            </select>
+      {isBuyer ? (
+        <div className="agri-card p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="font-heading text-base font-semibold text-[#174D35]">
+              Available Produce Marketplace ({inventory.length} lot{inventory.length === 1 ? "" : "s"})
+            </h3>
+            <button onClick={() => loadMatches(null, false)} className="agri-btn-secondary text-xs">
+              <RefreshCw className="h-4 w-4" /> Refresh Offers
+            </button>
           </div>
-          {selectedLot && (
-            <div className="flex flex-wrap items-center gap-4 text-sm">
-              <div className="rounded-xl bg-[#E8F3E9] px-3.5 py-2">
-                <span className="block text-[11px] text-[#66736B]">Expected Floor Price</span>
-                <span className="font-bold text-[#174D35]">₹{selectedLot.expected_price_per_kg}/kg</span>
-              </div>
-              <div className="rounded-xl bg-[#FFF2C6] px-3.5 py-2">
-                <span className="block text-[11px] text-[#66736B]">Storage Conditions</span>
-                <span className="font-bold text-[#8A5300]">
-                  {selectedLot.storage_temp_c}°C • {selectedLot.storage_condition}
-                </span>
-              </div>
-              <button onClick={() => loadMatches(selectedLotId, true)} className="agri-btn-secondary">
-                <RefreshCw className="h-4 w-4" /> Recalculate
-              </button>
+          {inventory.length === 0 ? (
+            <EmptyState title="No available produce lots" description="No active harvest lots are listed at the moment." />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {inventory.map((lot) => (
+                <div key={lot.id} className="rounded-xl border border-[#E5ECE6] bg-[#FAFDFB] p-3.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#174D35]">{lot.crop_name} ({lot.quality_grade})</span>
+                    <StatusBadge status={lot.status} />
+                  </div>
+                  <p className="mt-1 text-xs text-[#66736B]">
+                    {lot.lot_code} • Farmer: {lot.farmer_name} ({lot.location})
+                  </p>
+                  <p className="mt-1.5 text-xs font-semibold text-[#25332B]">
+                    {formatNumber(lot.available_qty_kg)} kg • Floor ₹{lot.expected_price_per_kg}/kg
+                  </p>
+                </div>
+              ))}
             </div>
           )}
         </div>
-      </div>
+      ) : (
+        <div className="agri-card p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex-1 min-w-[260px]">
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-[#66736B]">
+                Select Produce Lot to Match
+              </label>
+              <select
+                className="agri-input max-w-xl"
+                value={selectedLotId || ""}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  setSelectedLotId(id);
+                  loadMatches(id, true);
+                }}
+              >
+                {inventory.map((lot) => (
+                  <option key={lot.id} value={lot.id}>
+                    {lot.lot_code} — {lot.crop_name} ({formatNumber(lot.available_qty_kg)} kg, {lot.quality_grade}) • {lot.farmer_name} ({lot.location})
+                  </option>
+                ))}
+              </select>
+            </div>
+            {selectedLot && (
+              <div className="flex flex-wrap items-center gap-4 text-sm">
+                <div className="rounded-xl bg-[#E8F3E9] px-3.5 py-2">
+                  <span className="block text-[11px] text-[#66736B]">Expected Floor Price</span>
+                  <span className="font-bold text-[#174D35]">₹{selectedLot.expected_price_per_kg}/kg</span>
+                </div>
+                <div className="rounded-xl bg-[#FFF2C6] px-3.5 py-2">
+                  <span className="block text-[11px] text-[#66736B]">Storage Conditions</span>
+                  <span className="font-bold text-[#8A5300]">
+                    {selectedLot.storage_temp_c}°C • {selectedLot.storage_condition}
+                  </span>
+                </div>
+                <button onClick={() => loadMatches(selectedLotId, true)} className="agri-btn-secondary">
+                  <RefreshCw className="h-4 w-4" /> Recalculate
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Ranked Buyer Matches */}
       {matchingLoading ? (
@@ -193,10 +258,13 @@ export default function MarketMatchingPage() {
                     <span className="rounded-lg bg-[#174D35] px-2.5 py-0.5 text-xs font-bold text-white">
                       Rank #{idx + 1}
                     </span>
-                    <h3 className="font-heading text-lg font-semibold text-[#25332B]">{m.buyer_name}</h3>
+                    <h3 className="font-heading text-lg font-semibold text-[#25332B]">
+                      {isBuyer ? `${m.required_crop} — ${m.farmer_name || "Farmer Supply"}` : m.buyer_name}
+                    </h3>
                     <StatusBadge status={m.status} />
                   </div>
                   <p className="mt-1 text-xs text-[#66736B]">
+                    {isBuyer ? `Buyer: ${m.buyer_name} • ` : ""}
                     Destination: <strong>{m.buyer_location}</strong> ({m.estimated_distance_km} km simulated) •
                     Requested: {formatNumber(m.requested_qty_kg)} kg {m.required_crop}
                   </p>

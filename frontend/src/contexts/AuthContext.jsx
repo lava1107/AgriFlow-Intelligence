@@ -6,21 +6,54 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
+      const token = localStorage.getItem("agriflow_token");
       const saved = localStorage.getItem("agriflow_user");
-      return saved ? JSON.parse(saved) : { username: "admin", full_name: "Dr. Arjun Veerappan (Demo Admin)", role: "admin" };
+      if (!token || !saved) return null;
+      return JSON.parse(saved);
     } catch {
-      return { username: "admin", full_name: "Demo Administrator", role: "admin" };
+      return null;
     }
   });
+  const [authLoading, setAuthLoading] = useState(() => Boolean(localStorage.getItem("agriflow_token")));
 
   useEffect(() => {
     const token = localStorage.getItem("agriflow_token");
-    if (token) {
-      api.getMe().then((u) => {
+    if (!token) {
+      setUser(null);
+      setAuthLoading(false);
+      return;
+    }
+    let active = true;
+    api
+      .getMe()
+      .then((u) => {
+        if (!active) return;
         setUser(u);
         localStorage.setItem("agriflow_user", JSON.stringify(u));
-      }).catch(() => {});
-    }
+      })
+      .catch(() => {
+        if (!active) return;
+        localStorage.removeItem("agriflow_token");
+        localStorage.removeItem("agriflow_user");
+        setUser(null);
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      localStorage.removeItem("agriflow_token");
+      localStorage.removeItem("agriflow_user");
+      setUser(null);
+      setAuthLoading(false);
+    };
+    window.addEventListener("agriflow:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("agriflow:unauthorized", handleUnauthorized);
   }, []);
 
   const signIn = async (username, password) => {
@@ -28,17 +61,28 @@ export function AuthProvider({ children }) {
     localStorage.setItem("agriflow_token", res.access_token);
     localStorage.setItem("agriflow_user", JSON.stringify(res.user));
     setUser(res.user);
+    setAuthLoading(false);
+    return res.user;
+  };
+
+  const registerAccount = async (payload) => {
+    const res = await api.register(payload);
+    localStorage.setItem("agriflow_token", res.access_token);
+    localStorage.setItem("agriflow_user", JSON.stringify(res.user));
+    setUser(res.user);
+    setAuthLoading(false);
     return res.user;
   };
 
   const signOut = () => {
     localStorage.removeItem("agriflow_token");
     localStorage.removeItem("agriflow_user");
-    setUser({ username: "guest", full_name: "Hackathon Judge View", role: "admin" });
+    setUser(null);
+    setAuthLoading(false);
   };
 
   return (
-    <AuthContext.Provider value={{ user, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, authLoading, signIn, registerAccount, signOut }}>
       {children}
     </AuthContext.Provider>
   );

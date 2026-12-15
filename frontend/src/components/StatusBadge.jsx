@@ -12,6 +12,8 @@ const STYLE_MAP = {
   "Potential Shortage": "bg-[#FCE8DC] text-[#A83226] border-[#E06452]/30",
   Optimal: "bg-[#E8F3E9] text-[#174D35] border-[#2E7D4F]/25",
   available: "bg-[#E8F3E9] text-[#174D35] border-[#2E7D4F]/25",
+  active: "bg-[#E8F3E9] text-[#174D35] border-[#2E7D4F]/25",
+  disabled: "bg-[#FCE8DC] text-[#A83226] border-[#E06452]/30",
   open: "bg-[#E8F3E9] text-[#174D35] border-[#2E7D4F]/25",
   approved: "bg-[#E8F3E9] text-[#174D35] border-[#2E7D4F]/25",
   accepted: "bg-[#E8F3E9] text-[#174D35] border-[#2E7D4F]/25",

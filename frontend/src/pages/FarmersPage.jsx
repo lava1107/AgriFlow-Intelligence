@@ -5,6 +5,7 @@ import DataTable from "../components/DataTable";
 import Modal from "../components/Modal";
 import { ErrorBanner, LoadingState } from "../components/FeedbackStates";
 import { api, extractErrorMessage } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 
 const INITIAL_FORM = {
@@ -29,7 +30,9 @@ export default function FarmersPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { showToast } = useToast();
+  const isAdmin = user?.role === "admin";
 
   const loadFarmers = useCallback(async () => {
     setLoading(true);
@@ -133,13 +136,15 @@ export default function FarmersPage() {
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
-          <button
-            onClick={() => handleDelete(r)}
-            className="rounded-lg border border-[#D4E0D7] p-1.5 text-[#66736B] hover:bg-[#FCE8DC] hover:text-[#A83226]"
-            title="Delete"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => handleDelete(r)}
+              className="rounded-lg border border-[#D4E0D7] p-1.5 text-[#66736B] hover:bg-[#FCE8DC] hover:text-[#A83226]"
+              title="Delete"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       ),
     },
@@ -154,9 +159,11 @@ export default function FarmersPage() {
             Register farmers, track regional crops, and inspect individual harvest & match histories.
           </p>
         </div>
-        <button onClick={openCreateModal} className="agri-btn-primary">
-          <UserPlus className="h-4 w-4" /> Register Farmer
-        </button>
+        {isAdmin && (
+          <button onClick={openCreateModal} className="agri-btn-primary">
+            <UserPlus className="h-4 w-4" /> Register Farmer
+          </button>
+        )}
       </div>
 
       {error && <ErrorBanner message={error} onRetry={loadFarmers} />}

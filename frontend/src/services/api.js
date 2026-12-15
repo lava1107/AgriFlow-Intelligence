@@ -18,6 +18,18 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const reqUrl = error.config?.url || "";
+    if (status === 401 && !reqUrl.includes("/api/auth/login") && !reqUrl.includes("/api/auth/register")) {
+      window.dispatchEvent(new CustomEvent("agriflow:unauthorized"));
+    }
+    return Promise.reject(error);
+  }
+);
+
 export function extractErrorMessage(err) {
   if (!err.response) {
     return "Cannot connect to AgriFlow backend API (http://127.0.0.1:8000). Ensure the FastAPI server is running.";
@@ -35,13 +47,16 @@ export const api = {
   getDashboardOverview: () => apiClient.get("/api/dashboard/overview").then((r) => r.data),
   getActivities: (limit = 50) => apiClient.get(`/api/dashboard/activities?limit=${limit}`).then((r) => r.data),
 
-  // Auth
+  // Auth & Users
   login: (data) => apiClient.post("/api/auth/login", data).then((r) => r.data),
   register: (data) => apiClient.post("/api/auth/register", data).then((r) => r.data),
   getMe: () => apiClient.get("/api/auth/me").then((r) => r.data),
+  getUsers: () => apiClient.get("/api/auth/users").then((r) => r.data),
+  updateUser: (id, data) => apiClient.patch(`/api/auth/users/${id}`, data).then((r) => r.data),
 
   // Farmers
   getFarmers: (params = {}) => apiClient.get("/api/farmers", { params }).then((r) => r.data),
+  getMyFarmerProfile: () => apiClient.get("/api/farmers/me").then((r) => r.data),
   getFarmerProfile: (id) => apiClient.get(`/api/farmers/${id}/profile`).then((r) => r.data),
   createFarmer: (data) => apiClient.post("/api/farmers", data).then((r) => r.data),
   updateFarmer: (id, data) => apiClient.put(`/api/farmers/${id}`, data).then((r) => r.data),
@@ -70,6 +85,7 @@ export const api = {
   cancelBuyerRequest: (id) => apiClient.patch(`/api/buyers/requests/${id}/cancel`).then((r) => r.data),
   getMatchesForInventory: (invId, refresh = true) =>
     apiClient.get(`/api/matching/inventory/${invId}?refresh=${refresh}`).then((r) => r.data),
+  getMyBuyerMatches: () => apiClient.get("/api/matching/my-buyer-matches").then((r) => r.data),
   actOnMatch: (matchId, data) => apiClient.post(`/api/matching/${matchId}/action`, data).then((r) => r.data),
 
   // Storage

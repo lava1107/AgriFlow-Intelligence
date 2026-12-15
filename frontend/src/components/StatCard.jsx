@@ -1,6 +1,6 @@
 import React from "react";
 
-export default function StatCard({ title, value, subtitle, icon: Icon, tone = "green" }) {
+export default function StatCard({ title, value, subtitle, icon: Icon, tone = "green", onClick }) {
   const toneClasses = {
     green: "bg-[#E8F3E9] text-[#2E7D4F]",
     deep: "bg-[#174D35]/10 text-[#174D35]",
@@ -8,8 +8,16 @@ export default function StatCard({ title, value, subtitle, icon: Icon, tone = "g
     peach: "bg-[#FCE8DC] text-[#B33C2E]",
   };
 
+  const Container = onClick ? "button" : "div";
+
   return (
-    <div className="agri-card p-5 transition hover:border-[#2E7D4F]/35">
+    <Container
+      type={onClick ? "button" : undefined}
+      onClick={onClick}
+      className={`agri-card w-full p-5 text-left transition hover:border-[#2E7D4F]/35 ${
+        onClick ? "cursor-pointer hover:-translate-y-0.5 hover:shadow-md" : ""
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-[#66736B]">{title}</p>
@@ -22,6 +30,6 @@ export default function StatCard({ title, value, subtitle, icon: Icon, tone = "g
           </div>
         )}
       </div>
-    </div>
+    </Container>
   );
 }

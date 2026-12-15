@@ -38,8 +38,13 @@ class User(Base, TimestampMixin):
     full_name = Column(String(120), nullable=False)
     email = Column(String(150), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
-    role = Column(String(40), nullable=False, default="admin")  # admin, farmer, buyer, logistics, storage
+    role = Column(String(40), nullable=False, default="admin")  # admin, farmer, buyer
+    farmer_id = Column(Integer, ForeignKey("farmers.id", ondelete="SET NULL"), nullable=True, index=True)
+    buyer_id = Column(Integer, ForeignKey("buyers.id", ondelete="SET NULL"), nullable=True, index=True)
     is_active = Column(Boolean, default=True, nullable=False)
+
+    farmer = relationship("Farmer")
+    buyer = relationship("Buyer")
 
 
 class Farmer(Base, TimestampMixin):

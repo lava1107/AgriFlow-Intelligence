@@ -6,7 +6,7 @@ when sufficient harvest history exists.
 """
 
 from datetime import date, timedelta
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import Ridge
@@ -14,10 +14,18 @@ from sqlalchemy.orm import Session
 from app.models.entities import BuyerRequest, Crop, HarvestRecord, ProduceInventory
 
 
-def compute_harvest_intelligence(db: Session) -> Dict[str, Any]:
-    crops = db.query(Crop).all()
-    harvests = db.query(HarvestRecord).all()
-    inventory = db.query(ProduceInventory).filter(ProduceInventory.status.in_(["available", "matched", "in_storage"])).all()
+def compute_harvest_intelligence(db: Session, farmer_id: Optional[int] = None) -> Dict[str, Any]:
+    crop_q = db.query(Crop)
+    harvest_q = db.query(HarvestRecord)
+    inv_q = db.query(ProduceInventory).filter(ProduceInventory.status.in_(["available", "matched", "in_storage"]))
+    if farmer_id is not None:
+        crop_q = crop_q.filter(Crop.farmer_id == farmer_id)
+        harvest_q = harvest_q.filter(HarvestRecord.farmer_id == farmer_id)
+        inv_q = inv_q.filter(ProduceInventory.farmer_id == farmer_id)
+
+    crops = crop_q.all()
+    harvests = harvest_q.all()
+    inventory = inv_q.all()
     open_requests = db.query(BuyerRequest).filter(BuyerRequest.status.in_(["open", "matched"])).all()
 
     # Aggregate crop-wise supply & demand

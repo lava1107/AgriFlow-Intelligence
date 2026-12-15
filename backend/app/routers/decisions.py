@@ -1,4 +1,4 @@
-"""AI Decision Center, Disruption Simulation, Demo Scenario, and Dashboard Analytics routers."""
+"""AI Decision Center, Disruption Simulation, Demo Scenario, and Role-Scoped Dashboard routers."""
 
 import json
 from typing import List
@@ -16,6 +16,7 @@ from app.models.entities import (
     DeliveryAssignment,
     DisruptionEvent,
     ProduceInventory,
+    User,
 )
 from app.schemas.schemas import (
     AIRecommendationOut,
@@ -30,6 +31,7 @@ from app.services.demo_service import (
     run_demo_buyer_cancellation,
     run_demo_vehicle_unavailability,
 )
+from app.utils.auth_utils import get_current_user, require_roles
 
 decisions_router = APIRouter(prefix="/api/decisions", tags=["AI Decision Center"])
 disruptions_router = APIRouter(prefix="/api/disruptions", tags=["Disruption Simulation"])
@@ -63,13 +65,20 @@ def _to_rec_out(r: AIRecommendation) -> AIRecommendationOut:
 
 
 @decisions_router.get("", response_model=List[AIRecommendationOut])
-def list_recommendations(db: Session = Depends(get_db)):
+def list_recommendations(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     rows = db.query(AIRecommendation).order_by(AIRecommendation.created_at.desc()).all()
     return [_to_rec_out(r) for r in rows]
 
 
 @decisions_router.post("/orchestrate/{inventory_id}", response_model=AIRecommendationOut)
-def orchestrate_for_lot(inventory_id: int, db: Session = Depends(get_db)):
+def orchestrate_for_lot(
+    inventory_id: int,
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     inv = db.query(ProduceInventory).filter(ProduceInventory.id == inventory_id).first()
     if not inv:
         raise HTTPException(status_code=404, detail="Produce inventory lot not found.")
@@ -81,29 +90,33 @@ def orchestrate_for_lot(inventory_id: int, db: Session = Depends(get_db)):
 def approve_or_reject_decision(
     recommendation_id: int,
     payload: DecisionApprovalRequest,
+    admin: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ):
     rec = db.query(AIRecommendation).filter(AIRecommendation.id == recommendation_id).first()
     if not rec:
         raise HTTPException(status_code=404, detail="Recommendation not found.")
     rec.approval_status = payload.status
-    rec.approved_by = payload.approved_by
+    rec.approved_by = payload.approved_by or admin.full_name
     db.commit()
     db.refresh(rec)
 
     log_activity(
         db,
-        actor=payload.approved_by,
+        actor=rec.approved_by,
         module="Decision Center",
         action=f"Decision {payload.status.title()}",
-        details=f"{rec.recommendation_code} was {payload.status} by {payload.approved_by}.",
+        details=f"{rec.recommendation_code} was {payload.status} by {rec.approved_by}.",
         severity="success" if payload.status == "approved" else "warning",
     )
     return _to_rec_out(rec)
 
 
 @disruptions_router.get("/events")
-def list_disruption_events(db: Session = Depends(get_db)):
+def list_disruption_events(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     rows = db.query(DisruptionEvent).order_by(DisruptionEvent.created_at.desc()).all()
     return [
         {
@@ -123,7 +136,11 @@ def list_disruption_events(db: Session = Depends(get_db)):
 
 
 @disruptions_router.post("/simulate")
-def simulate_disruption(payload: DisruptionSimulationRequest, db: Session = Depends(get_db)):
+def simulate_disruption(
+    payload: DisruptionSimulationRequest,
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     if payload.disruption_type == "buyer_cancellation":
         inv_id = payload.inventory_id
         if not inv_id:
@@ -146,7 +163,6 @@ def simulate_disruption(payload: DisruptionSimulationRequest, db: Session = Depe
             "updated_recommendation": _to_rec_out(res["updated_recommendation"]),
         }
 
-    # vehicle_unavailable
     assignment_id = payload.target_id
     if not assignment_id:
         active_dlv = (
@@ -169,12 +185,18 @@ def simulate_disruption(payload: DisruptionSimulationRequest, db: Session = Depe
 
 
 @demo_router.post("/run-tomato-scenario")
-def run_tomato_demo(db: Session = Depends(get_db)):
+def run_tomato_demo(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     return reset_and_run_tomato_demo(db)
 
 
 @demo_router.post("/simulate-buyer-cancellation")
-def trigger_demo_buyer_cancellation(db: Session = Depends(get_db)):
+def trigger_demo_buyer_cancellation(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     res = run_demo_buyer_cancellation(db)
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
@@ -182,7 +204,10 @@ def trigger_demo_buyer_cancellation(db: Session = Depends(get_db)):
 
 
 @demo_router.post("/simulate-vehicle-unavailability")
-def trigger_demo_vehicle_unavailability(db: Session = Depends(get_db)):
+def trigger_demo_vehicle_unavailability(
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     res = run_demo_vehicle_unavailability(db)
     if "error" in res:
         raise HTTPException(status_code=400, detail=res["error"])
@@ -190,12 +215,19 @@ def trigger_demo_vehicle_unavailability(db: Session = Depends(get_db)):
 
 
 @dashboard_router.get("/overview")
-def dashboard_overview(db: Session = Depends(get_db)):
-    data = get_dashboard_analytics(db)
+def dashboard_overview(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    data = get_dashboard_analytics(db, current_user)
     data["database_backend"] = ACTIVE_DB_BACKEND
     return data
 
 
 @dashboard_router.get("/activities", response_model=List[ActivityLogOut])
-def list_activities(limit: int = 50, db: Session = Depends(get_db)):
+def list_activities(
+    limit: int = 50,
+    _admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     return db.query(ActivityLog).order_by(ActivityLog.created_at.desc()).limit(limit).all()

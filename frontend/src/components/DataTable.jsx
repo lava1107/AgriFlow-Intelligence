@@ -42,7 +42,7 @@ export default function DataTable({
                   setPage(1);
                 }}
                 placeholder={searchPlaceholder}
-                className="agri-input pl-9"
+                className="agri-input !pl-9"
               />
             </div>
           ) : (

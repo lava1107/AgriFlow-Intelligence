@@ -1,6 +1,7 @@
 """Idempotent database initialization and realistic Indian agricultural sample data seeding."""
 
 from datetime import date, timedelta
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from app.database.connection import Base, SessionLocal, engine
 from app.intelligence.decision_engine import generate_orchestrated_decision
@@ -26,14 +27,46 @@ from app.utils.geo_network import SAMPLE_EDGES
 import json
 
 
+def _ensure_user_ownership_columns() -> None:
+    """Safely add farmer_id / buyer_id columns if upgrading an existing database."""
+    insp = inspect(engine)
+    if "users" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("users")}
+    with engine.begin() as conn:
+        if "farmer_id" not in cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN farmer_id INTEGER REFERENCES farmers(id) ON DELETE SET NULL"))
+        if "buyer_id" not in cols:
+            conn.execute(text("ALTER TABLE users ADD COLUMN buyer_id INTEGER REFERENCES buyers(id) ON DELETE SET NULL"))
+
+
 def init_database() -> None:
     """Create all tables and seed sample data safely if not already seeded."""
     Base.metadata.create_all(bind=engine)
+    _ensure_user_ownership_columns()
     db = SessionLocal()
     try:
         seed_all(db)
+        _link_demo_user_accounts(db)
     finally:
         db.close()
+
+
+def _link_demo_user_accounts(db: Session) -> None:
+    """Ensure demo farmer and buyer user accounts are linked to their domain entities."""
+    ravi_user = db.query(User).filter(User.username == "ravi.farmer").first()
+    if ravi_user and ravi_user.farmer_id is None:
+        ravi_farmer = db.query(Farmer).filter(Farmer.farmer_code == "FRM-1001").first()
+        if ravi_farmer:
+            ravi_user.farmer_id = ravi_farmer.id
+
+    buyer_user = db.query(User).filter(User.username == "buyer.demo").first()
+    if buyer_user and buyer_user.buyer_id is None:
+        buyer_org = db.query(Buyer).filter(Buyer.buyer_code == "BUY-1003").first()
+        if buyer_org:
+            buyer_user.buyer_id = buyer_org.id
+
+    db.commit()
 
 
 def seed_all(db: Session) -> None:

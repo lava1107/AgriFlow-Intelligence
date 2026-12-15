@@ -1,4 +1,4 @@
-"""Farmer management CRUD and farmer profile endpoints."""
+"""Farmer management CRUD and ownership-protected farmer profile endpoints."""
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -11,11 +11,24 @@ from app.models.entities import (
     Farmer,
     HarvestRecord,
     ProduceInventory,
+    User,
 )
 from app.schemas.schemas import FarmerCreate, FarmerOut, FarmerUpdate
 from app.services.activity_service import log_activity
+from app.utils.auth_utils import require_roles
 
 router = APIRouter(prefix="/api/farmers", tags=["Farmers"])
+
+
+def _ensure_farmer_access(farmer_id: int, current_user: User) -> None:
+    if current_user.role == "admin":
+        return
+    if current_user.role == "farmer" and current_user.farmer_id == farmer_id:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You do not have permission to access another farmer's records.",
+    )
 
 
 @router.get("", response_model=List[FarmerOut])
@@ -23,9 +36,14 @@ def list_farmers(
     search: Optional[str] = Query(None),
     district: Optional[str] = Query(None),
     crop: Optional[str] = Query(None),
+    current_user: User = Depends(require_roles("admin", "farmer")),
     db: Session = Depends(get_db),
 ):
     query = db.query(Farmer)
+    if current_user.role == "farmer":
+        if not current_user.farmer_id:
+            return []
+        query = query.filter(Farmer.id == current_user.farmer_id)
     if search:
         like = f"%{search.strip()}%"
         query = query.filter(
@@ -41,8 +59,25 @@ def list_farmers(
     return query.order_by(Farmer.id.desc()).all()
 
 
+@router.get("/me", response_model=FarmerOut)
+def get_my_farmer(
+    current_user: User = Depends(require_roles("farmer")),
+    db: Session = Depends(get_db),
+):
+    if not current_user.farmer_id:
+        raise HTTPException(status_code=404, detail="No farmer profile linked to this account.")
+    farmer = db.query(Farmer).filter(Farmer.id == current_user.farmer_id).first()
+    if not farmer:
+        raise HTTPException(status_code=404, detail="Farmer profile not found.")
+    return farmer
+
+
 @router.post("", response_model=FarmerOut, status_code=status.HTTP_201_CREATED)
-def create_farmer(payload: FarmerCreate, db: Session = Depends(get_db)):
+def create_farmer(
+    payload: FarmerCreate,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     code = payload.farmer_code
     if not code:
         count = db.query(Farmer).count() + 1001
@@ -69,7 +104,7 @@ def create_farmer(payload: FarmerCreate, db: Session = Depends(get_db)):
 
     log_activity(
         db,
-        actor="Admin",
+        actor=admin.full_name,
         module="Farmers",
         action="Farmer Registered",
         details=f"Registered {farmer.name} ({farmer.farmer_code}) in {farmer.village}, {farmer.district}.",
@@ -79,7 +114,12 @@ def create_farmer(payload: FarmerCreate, db: Session = Depends(get_db)):
 
 
 @router.get("/{farmer_id}", response_model=FarmerOut)
-def get_farmer(farmer_id: int, db: Session = Depends(get_db)):
+def get_farmer(
+    farmer_id: int,
+    current_user: User = Depends(require_roles("admin", "farmer")),
+    db: Session = Depends(get_db),
+):
+    _ensure_farmer_access(farmer_id, current_user)
     farmer = db.query(Farmer).filter(Farmer.id == farmer_id).first()
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found.")
@@ -87,7 +127,12 @@ def get_farmer(farmer_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{farmer_id}/profile")
-def get_farmer_profile(farmer_id: int, db: Session = Depends(get_db)):
+def get_farmer_profile(
+    farmer_id: int,
+    current_user: User = Depends(require_roles("admin", "farmer")),
+    db: Session = Depends(get_db),
+):
+    _ensure_farmer_access(farmer_id, current_user)
     farmer = db.query(Farmer).filter(Farmer.id == farmer_id).first()
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found.")
@@ -196,7 +241,13 @@ def get_farmer_profile(farmer_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/{farmer_id}", response_model=FarmerOut)
-def update_farmer(farmer_id: int, payload: FarmerUpdate, db: Session = Depends(get_db)):
+def update_farmer(
+    farmer_id: int,
+    payload: FarmerUpdate,
+    current_user: User = Depends(require_roles("admin", "farmer")),
+    db: Session = Depends(get_db),
+):
+    _ensure_farmer_access(farmer_id, current_user)
     farmer = db.query(Farmer).filter(Farmer.id == farmer_id).first()
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found.")
@@ -206,7 +257,7 @@ def update_farmer(farmer_id: int, payload: FarmerUpdate, db: Session = Depends(g
     db.refresh(farmer)
     log_activity(
         db,
-        actor="Admin",
+        actor=current_user.full_name,
         module="Farmers",
         action="Farmer Updated",
         details=f"Updated profile for {farmer.name} ({farmer.farmer_code}).",
@@ -216,7 +267,11 @@ def update_farmer(farmer_id: int, payload: FarmerUpdate, db: Session = Depends(g
 
 
 @router.delete("/{farmer_id}", status_code=status.HTTP_200_OK)
-def delete_farmer(farmer_id: int, db: Session = Depends(get_db)):
+def delete_farmer(
+    farmer_id: int,
+    admin: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
     farmer = db.query(Farmer).filter(Farmer.id == farmer_id).first()
     if not farmer:
         raise HTTPException(status_code=404, detail="Farmer not found.")
@@ -226,7 +281,7 @@ def delete_farmer(farmer_id: int, db: Session = Depends(get_db)):
     db.commit()
     log_activity(
         db,
-        actor="Admin",
+        actor=admin.full_name,
         module="Farmers",
         action="Farmer Deleted",
         details=f"Removed farmer record {name} ({code}).",

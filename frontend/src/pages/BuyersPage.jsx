@@ -5,10 +5,13 @@ import Modal from "../components/Modal";
 import StatusBadge from "../components/StatusBadge";
 import { ErrorBanner, LoadingState } from "../components/FeedbackStates";
 import { api, extractErrorMessage } from "../services/api";
+import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { formatDate, formatNumber } from "../utils/formatters";
 
 export default function BuyersPage() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [buyers, setBuyers] = useState([]);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -142,11 +145,13 @@ export default function BuyersPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setReqModal(true)} className="agri-btn-primary">
-            <Plus className="h-4 w-4" /> New Buyer Request
+            <Plus className="h-4 w-4" /> New Procurement Request
           </button>
-          <button onClick={() => setBuyerModal(true)} className="agri-btn-secondary">
-            <Store className="h-4 w-4" /> Register Buyer
-          </button>
+          {isAdmin && (
+            <button onClick={() => setBuyerModal(true)} className="agri-btn-secondary">
+              <Store className="h-4 w-4" /> Register Buyer
+            </button>
+          )}
         </div>
       </div>
 
@@ -156,16 +161,20 @@ export default function BuyersPage() {
       ) : (
         <>
           <div>
-            <h3 className="mb-3 font-heading text-base font-semibold text-[#174D35]">Buyer Procurement Requests</h3>
+            <h3 className="mb-3 font-heading text-base font-semibold text-[#174D35]">
+              {isAdmin ? "Buyer Procurement Requests" : "My Procurement Requests"}
+            </h3>
             <DataTable
               columns={reqCols}
               rows={requests}
               searchableFields={["request_code", "buyer_name", "required_crop", "preferred_location", "status"]}
-              searchPlaceholder="Search buyer requests..."
+              searchPlaceholder="Search procurement requests..."
             />
           </div>
           <div>
-            <h3 className="mb-3 font-heading text-base font-semibold text-[#174D35]">Registered Buyers</h3>
+            <h3 className="mb-3 font-heading text-base font-semibold text-[#174D35]">
+              {isAdmin ? "Registered Buyers" : "My Buyer Account"}
+            </h3>
             <DataTable
               columns={buyerCols}
               rows={buyers}
@@ -181,7 +190,13 @@ export default function BuyersPage() {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold">Buyer *</label>
-              <select required className="agri-input" value={reqForm.buyer_id} onChange={(e) => setReqForm({ ...reqForm, buyer_id: e.target.value })}>
+              <select
+                required
+                disabled={!isAdmin}
+                className="agri-input"
+                value={reqForm.buyer_id}
+                onChange={(e) => setReqForm({ ...reqForm, buyer_id: e.target.value })}
+              >
                 {buyers.map((b) => (
                   <option key={b.id} value={b.id}>{b.name} ({b.location})</option>
                 ))}
