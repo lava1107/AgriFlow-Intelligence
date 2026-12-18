@@ -1,7 +1,9 @@
 """FastAPI entry point for AgriFlow Intelligence."""
 
 import logging
+import os
 from contextlib import asynccontextmanager
+import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -28,6 +30,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings.validate_production_config()
     init_database()
     yield
 
@@ -42,6 +45,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    allow_origin_regex=settings.cors_origin_regex or None,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -50,9 +54,11 @@ app.add_middleware(
 
 @app.exception_handler(Exception)
 async def global_exception_handler(_request: Request, exc: Exception):
+    logging.getLogger(__name__).exception("Unhandled exception: %s", exc)
+    detail = "Internal server error." if settings.is_production else f"Internal server error: {str(exc)}"
     return JSONResponse(
         status_code=500,
-        content={"detail": f"Internal server error: {str(exc)}"},
+        content={"detail": detail},
     )
 
 
@@ -80,3 +86,8 @@ app.include_router(logistics_router)
 app.include_router(decisions_router)
 app.include_router(disruptions_router)
 app.include_router(demo_router)
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 8000))
+    uvicorn.run("app.main:app", host="0.0.0.0", port=port)

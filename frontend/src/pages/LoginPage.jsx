@@ -5,16 +5,18 @@ import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { extractErrorMessage } from "../services/api";
 
-const DEMO_ACCOUNTS = [
-  { label: "Supply Chain Admin", role: "ADMIN", username: "admin", password: "admin123" },
-  { label: "Farmer (Ravi Sundaram - Madurai)", role: "FARMER", username: "ravi.farmer", password: "farmer123" },
-  { label: "Buyer (Farm2Plate - Coimbatore)", role: "BUYER", username: "buyer.demo", password: "buyer123" },
-];
+const DEV_DEMO_ACCOUNTS = import.meta.env.DEV
+  ? [
+      { label: "Supply Chain Admin", role: "ADMIN", username: "admin", password: "admin123" },
+      { label: "Farmer (Ravi Sundaram - Madurai)", role: "FARMER", username: "ravi.farmer", password: "farmer123" },
+      { label: "Buyer (Farm2Plate - Coimbatore)", role: "BUYER", username: "buyer.demo", password: "buyer123" },
+    ]
+  : [];
 
 export default function LoginPage() {
   const [mode, setMode] = useState("login");
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("admin123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [regRole, setRegRole] = useState("farmer");
@@ -196,36 +198,38 @@ export default function LoginPage() {
           </form>
         )}
 
-        <div className="mt-6 border-t border-[#EEF3EF] pt-4">
-          <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#66736B]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#2E7D4F]" />
-            <span>Quick-Fill Hackathon Demo Accounts</span>
-          </div>
-          <div className="space-y-2">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.username}
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setUsername(acc.username);
-                  setPassword(acc.password);
-                }}
-                className="flex w-full items-center justify-between rounded-xl border border-[#E5ECE6] bg-[#FAFDFB] px-3 py-2 text-left text-xs transition hover:bg-[#E8F3E9]"
-              >
-                <div>
-                  <span className="font-semibold text-[#174D35]">{acc.label}</span>
-                  <span className="ml-2 rounded bg-[#E8F3E9] px-1.5 py-0.5 text-[10px] font-bold text-[#2E7D4F]">
-                    {acc.role}
+        {import.meta.env.DEV && DEV_DEMO_ACCOUNTS.length > 0 && (
+          <div className="mt-6 border-t border-[#EEF3EF] pt-4">
+            <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#66736B]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#2E7D4F]" />
+              <span>Quick-Fill Local Development Accounts</span>
+            </div>
+            <div className="space-y-2">
+              {DEV_DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  key={acc.username}
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setUsername(acc.username);
+                    setPassword(acc.password);
+                  }}
+                  className="flex w-full items-center justify-between rounded-xl border border-[#E5ECE6] bg-[#FAFDFB] px-3 py-2 text-left text-xs transition hover:bg-[#E8F3E9]"
+                >
+                  <div>
+                    <span className="font-semibold text-[#174D35]">{acc.label}</span>
+                    <span className="ml-2 rounded bg-[#E8F3E9] px-1.5 py-0.5 text-[10px] font-bold text-[#2E7D4F]">
+                      {acc.role}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[11px] text-[#66736B]">
+                    {acc.username} / {acc.password}
                   </span>
-                </div>
-                <span className="font-mono text-[11px] text-[#66736B]">
-                  {acc.username} / {acc.password}
-                </span>
-              </button>
-            ))}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

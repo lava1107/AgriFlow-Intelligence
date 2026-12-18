@@ -1,6 +1,7 @@
 import axios from "axios";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+const rawApiUrl = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+const API_BASE_URL = rawApiUrl || (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -32,7 +33,10 @@ apiClient.interceptors.response.use(
 
 export function extractErrorMessage(err) {
   if (!err.response) {
-    return "Cannot connect to AgriFlow backend API (http://127.0.0.1:8000). Ensure the FastAPI server is running.";
+    if (!API_BASE_URL) {
+      return "Backend API URL is not configured. Set VITE_API_URL in your deployment environment.";
+    }
+    return `Cannot connect to AgriFlow backend API (${API_BASE_URL}). Ensure the backend service is running and CORS is configured.`;
   }
   const detail = err.response.data?.detail;
   if (Array.isArray(detail)) {

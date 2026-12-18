@@ -1,8 +1,10 @@
 """Idempotent database initialization and realistic Indian agricultural sample data seeding."""
 
 from datetime import date, timedelta
+import logging
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
+from app.config import get_settings
 from app.database.connection import Base, SessionLocal, engine
 from app.intelligence.decision_engine import generate_orchestrated_decision
 from app.intelligence.quality_engine import evaluate_spoilage_risk
@@ -25,6 +27,9 @@ from app.models.entities import (
 from app.utils.auth_utils import hash_password
 from app.utils.geo_network import SAMPLE_EDGES
 import json
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
 
 
 def _ensure_user_ownership_columns() -> None:
@@ -70,36 +75,62 @@ def _link_demo_user_accounts(db: Session) -> None:
 
 
 def seed_all(db: Session) -> None:
-    # 1. Users (Demo access accounts)
+    # 1. Users (Idempotent bootstrap: never overwrite existing accounts or use default prod passwords)
     if db.query(User).count() == 0:
-        users = [
-            User(
-                username="admin",
-                full_name="Dr. Arjun Veerappan",
-                email="admin@agriflow.demo",
-                password_hash=hash_password("admin123"),
-                role="admin",
-            ),
-            User(
-                username="ravi.farmer",
-                full_name="Ravi Sundaram",
-                email="ravi@agriflow.demo",
-                password_hash=hash_password("farmer123"),
-                role="farmer",
-            ),
-            User(
-                username="buyer.demo",
-                full_name="Priya Menon",
-                email="priya@agriflow.demo",
-                password_hash=hash_password("buyer123"),
-                role="buyer",
-            ),
-        ]
-        db.add_all(users)
-        db.commit()
+        users = []
+        admin_pwd = (settings.initial_admin_password or "").strip()
+        if not admin_pwd and not settings.is_production:
+            admin_pwd = "admin123"
 
-    # Skip main domain seeding if farmers already exist
+        if admin_pwd:
+            users.append(
+                User(
+                    username=settings.initial_admin_username or "admin",
+                    full_name="Dr. Arjun Veerappan",
+                    email="admin@agriflow.app",
+                    password_hash=hash_password(admin_pwd),
+                    role="admin",
+                )
+            )
+        else:
+            logger.warning(
+                "No admin user seeded: set INITIAL_ADMIN_PASSWORD in production environment to bootstrap the initial admin account."
+            )
+
+        seed_demos = settings.seed_demo_accounts or (not settings.is_production)
+        if seed_demos:
+            farmer_pwd = (settings.initial_farmer_password or ("" if settings.is_production else "farmer123")).strip()
+            buyer_pwd = (settings.initial_buyer_password or ("" if settings.is_production else "buyer123")).strip()
+            if farmer_pwd:
+                users.append(
+                    User(
+                        username="ravi.farmer",
+                        full_name="Ravi Sundaram",
+                        email="ravi@agriflow.app",
+                        password_hash=hash_password(farmer_pwd),
+                        role="farmer",
+                    )
+                )
+            if buyer_pwd:
+                users.append(
+                    User(
+                        username="buyer.demo",
+                        full_name="Priya Menon",
+                        email="priya@agriflow.app",
+                        password_hash=hash_password(buyer_pwd),
+                        role="buyer",
+                    )
+                )
+
+        if users:
+            db.add_all(users)
+            db.commit()
+
+    # Skip main domain seeding if farmers already exist (never erase existing data)
     if db.query(Farmer).count() > 0:
+        return
+    if settings.is_production and not settings.seed_sample_data:
+        logger.info("Production empty DB initialized without synthetic sample records (SEED_SAMPLE_DATA=false).")
         return
 
     today = date.today()
